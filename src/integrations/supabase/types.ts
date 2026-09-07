@@ -193,6 +193,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      pnr_confirm_index: {
+        Args: never
+        Returns: {
+          class_code: string
+          confirmed: number
+          total: number
+          train_number: string
+        }[]
+      }
       pnr_confirm_stats: {
         Args: { _class_code: string; _quota?: string; _train_number: string }
         Returns: {

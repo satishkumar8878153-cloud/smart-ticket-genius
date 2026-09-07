@@ -164,21 +164,27 @@ def fetch_pnr_history_stats(
     class_code: str,
     limit: int = 200,
 ) -> dict | None:
+    """Aggregate-only historical stats via SECURITY DEFINER RPC (no raw PNR rows)."""
     client = get_client()
-    query = (
-        client.table("pnr_history")
-        .select("confirmed,verified")
-        .eq("train_number", train_number)
-        .eq("class_code", class_code)
-        .eq("verified", True)
-        .limit(limit)
-    )
-    resp = query.execute()
-    rows = resp.data or []
-    if not rows:
+    try:
+        resp = client.rpc(
+            "pnr_confirm_stats",
+            {
+                "_train_number": str(train_number),
+                "_class_code": str(class_code),
+                "_quota": None,
+            },
+        ).execute()
+    except Exception:
         return None
-    total = len(rows)
-    confirmed = sum(1 for row in rows if row.get("confirmed"))
+    data = resp.data
+    row = data[0] if isinstance(data, list) and data else data
+    if not row:
+        return None
+    total = int(row.get("total") or 0)
+    confirmed = int(row.get("confirmed") or 0)
+    if total == 0:
+        return None
     return {"confirmed": confirmed, "total": total, "confirm_rate": confirmed / total}
 
 
@@ -391,38 +397,33 @@ def fetch_train_names(client) -> dict[str, str]:
 
 
 def _load_pnr_index(client) -> dict[tuple[str, str], dict]:
-    """Load all verified pnr_history rows once (table is small, ~62 rows)."""
+    """Aggregated verified confirmation stats.
+
+    Reads only anonymous aggregates via the pnr_confirm_index() RPC — raw
+    pnr_history rows are not readable by the API roles.
+    """
     global _PNR_INDEX, _PNR_INDEX_LOADED_AT
     now = time.time()
     if _PNR_INDEX is not None and (now - _PNR_INDEX_LOADED_AT) < _PNR_STATS_TTL_SEC:
         return _PNR_INDEX
     index: dict[tuple[str, str], dict] = {}
-    offset = 0
-    while True:
-        resp = (
-            client.table("pnr_history")
-            .select("train_number,class_code,confirmed,quota")
-            .eq("verified", True)
-            .range(offset, offset + 999)
-            .execute()
-        )
+    try:
+        resp = client.rpc("pnr_confirm_index").execute()
         rows = resp.data or []
-        for r in rows:
-            tn = str(r.get("train_number") or "").strip()
-            cls = str(r.get("class_code") or "").strip().upper()
-            if not tn or not cls:
-                continue
-            key = (tn, cls)
-            bucket = index.setdefault(key, {"confirmed": 0, "total": 0})
-            bucket["total"] += 1
-            if r.get("confirmed"):
-                bucket["confirmed"] += 1
-        if len(rows) < 1000:
-            break
-        offset += 1000
-    for key, bucket in index.items():
-        total = bucket["total"]
-        bucket["confirm_rate"] = (bucket["confirmed"] / total) if total else 0.0
+    except Exception:
+        rows = []
+    for r in rows:
+        tn = str(r.get("train_number") or "").strip()
+        cls = str(r.get("class_code") or "").strip().upper()
+        if not tn or not cls:
+            continue
+        total = int(r.get("total") or 0)
+        confirmed = int(r.get("confirmed") or 0)
+        index[(tn, cls)] = {
+            "confirmed": confirmed,
+            "total": total,
+            "confirm_rate": (confirmed / total) if total else 0.0,
+        }
     _PNR_INDEX = index
     _PNR_INDEX_LOADED_AT = now
     return index

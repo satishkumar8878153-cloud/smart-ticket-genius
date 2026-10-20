@@ -58,6 +58,7 @@ export function searchHistoricalTimetable(
   const note = "Historical DataMeet timetable fallback — current schedule, operating days, fares and live seat availability are Not verified. Intermediate stops and nearby connections are unavailable while the main train service is offline.";
   const seen = new Set<string>();
   const trains: RouteTrain[] = [];
+  const verifiedTime = (value?: string) => value && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(value) ? value : null;
   for (const row of records) {
     if (!origin.includes(row.from_station_code) || !destination.includes(row.to_station_code)) continue;
     const key = `${row.number}|${row.from_station_code}|${row.to_station_code}`;
@@ -68,8 +69,8 @@ export function searchHistoricalTimetable(
     trains.push({
       train_number: row.number,
       train_name: row.name,
-      board: { code: row.from_station_code, name: row.from_station_name, departure: row.departure || null },
-      alight: { code: row.to_station_code, name: row.to_station_name, arrival: row.arrival || null },
+      board: { code: row.from_station_code, name: row.from_station_name, departure: verifiedTime(row.departure) },
+      alight: { code: row.to_station_code, name: row.to_station_name, arrival: verifiedTime(row.arrival) },
       duration_minutes: duration,
       category: "direct",
       requested_class: { class: payload.class_code || "SL", score: null, reason: "Not verified" },

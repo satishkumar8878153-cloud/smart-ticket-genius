@@ -380,7 +380,7 @@ export function parseJourneyMessage(message: string): {
   );
   if (classTail) {
     class_code = normalizeClassCode(classTail[1]);
-    text = text.slice(0, classTail.index).trim();
+    text = text.slice(0, classTail.index).trim().replace(/\s+in$/i, "");
   }
   if (!class_code) {
     const cm = text.match(/\b(SL|3A|2A|1A|CC|EC|2S|3AC|2AC|1AC)\b/i);

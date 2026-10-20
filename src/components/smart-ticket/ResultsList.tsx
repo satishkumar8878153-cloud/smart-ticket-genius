@@ -320,13 +320,13 @@ export function ResultsList({
                 <ul className="mt-1 list-inside list-disc space-y-0.5">
                   {(data.search_summary.origin_primary?.length ?? 0) > 0 ? (
                     <li>
-                      {data.search_summary.origin_primary!.length} boarding stations checked
+                      {data.search_summary.origin_primary?.length} boarding stations checked
                       near your origin
                     </li>
                   ) : null}
                   {(data.search_summary.destination_primary?.length ?? 0) > 0 ? (
                     <li>
-                      {data.search_summary.destination_primary!.length} destination stations
+                      {data.search_summary.destination_primary?.length} destination stations
                       checked
                     </li>
                   ) : null}
@@ -355,6 +355,7 @@ export function ResultsList({
                   Timetable ranking only — not live seat availability; operating day not
                   verified.
                 </p>
+                {data.search_summary.note ? <p className="mt-1 text-xs text-muted-foreground">{data.search_summary.note}</p> : null}
               </div>
             ) : null}
             {isNearbyOnly ? (

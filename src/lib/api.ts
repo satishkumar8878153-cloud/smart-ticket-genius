@@ -1,4 +1,25 @@
-export const API_BASE = "https://smart-ticket-genius.onrender.com";
+import { FASTAPI_URL } from "@/services/api-client";
+import { supabase } from "@/integrations/supabase/client";
+import { matchStations } from "./timetable";
+import { lookupHistoricalStations, lookupHistoricalTrains } from "./timetable.functions";
+
+export const API_BASE = FASTAPI_URL || "https://smart-ticket-genius.onrender.com";
+
+let unavailableUntil = 0;
+async function fetchRailway(path: string, init?: RequestInit): Promise<Response> {
+  if (Date.now() < unavailableUntil) throw new Error("Train service temporarily unavailable");
+  try {
+    const response = await fetch(`${API_BASE}${path}`, { ...init, signal: AbortSignal.timeout(12000) });
+    if (response.status >= 500) {
+      unavailableUntil = Date.now() + 60000;
+      throw new Error("Train service temporarily unavailable");
+    }
+    return response;
+  } catch (error) {
+    unavailableUntil = Date.now() + 60000;
+    throw error;
+  }
+}
 
 export type StationMatch = {
   code: string;
@@ -115,13 +136,19 @@ export type ChatResponse = {
 export async function resolveStations(q: string): Promise<StationMatch[]> {
   const query = (q || "").trim();
   if (!query) return [];
-  const url = `${API_BASE}/stations/resolve?q=${encodeURIComponent(query)}&limit=6`;
-  const res = await fetch(url);
+  try {
+  const res = await fetchRailway(`/stations/resolve?q=${encodeURIComponent(query)}&limit=6`);
   if (!res.ok) {
     throw new Error(`Station resolve failed (${res.status})`);
   }
   const json = await res.json();
   return (json.matches || []) as StationMatch[];
+  } catch {
+    const { data, error } = await supabase.from("stations").select("code, name, city");
+    const matches = !error ? matchStations(query, data ?? []) : [];
+    if (matches.length) return matches;
+    return lookupHistoricalStations({ data: { query } });
+  }
 }
 
 export async function routeSearch(payload: {
@@ -130,7 +157,8 @@ export async function routeSearch(payload: {
   date?: string;
   travelClass?: string;
 }): Promise<RouteSearchResponse> {
-  const res = await fetch(`${API_BASE}/route-search`, {
+  try {
+  const res = await fetchRailway("/route-search", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -146,6 +174,9 @@ export async function routeSearch(payload: {
     throw new Error(detail);
   }
   return (await res.json()) as RouteSearchResponse;
+  } catch {
+    return smartSearch({ from: payload.source, to: payload.destination, journey_date: payload.date, class_code: payload.travelClass });
+  }
 }
 
 /** Normalize POST /smart-search payload into the UI RouteSearchResponse shape. */
@@ -204,7 +235,8 @@ export async function smartSearch(payload: {
   journey_date?: string;
   class_code?: string;
 }): Promise<RouteSearchResponse> {
-  const res = await fetch(`${API_BASE}/smart-search`, {
+  try {
+  const res = await fetchRailway("/smart-search", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -226,6 +258,10 @@ export async function smartSearch(payload: {
   }
   const raw = (await res.json()) as Record<string, unknown>;
   return normalizeSmartSearch(raw);
+  } catch {
+    // Explicitly limited historical source, never the inaccurate seeded train rows.
+    return lookupHistoricalTrains({ data: payload });
+  }
 }
 
 /** Normalize class tokens to IRCTC-style codes. */
@@ -405,7 +441,8 @@ export function parseJourneyMessage(message: string): {
 }
 
 export async function askMission(message: string): Promise<ChatResponse> {
-  const res = await fetch(`${API_BASE}/chat`, {
+  try {
+  const res = await fetchRailway("/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message }),
@@ -425,6 +462,14 @@ export async function askMission(message: string): Promise<ChatResponse> {
     json.result = json.route;
   }
   return json;
+  } catch {
+    const journey = parseJourneyMessage(message);
+    if (journey?.from && journey.to) {
+      const route = await smartSearch({ ...journey, from: journey.from, to: journey.to });
+      return { reply: `Found ${route.trains.length} historical timetable options. Current operation and seat availability are Not verified.`, route, result: route };
+    }
+    return { reply: "Mission AI's conversation service is temporarily unavailable. You can still search a journey, such as 'Delhi to Patna tomorrow in SL'. Live availability is Not verified." };
+  }
 }
 
 export type TripRisk = {

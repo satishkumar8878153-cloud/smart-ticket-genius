@@ -60,7 +60,7 @@ export function TrainResultCard({
   const board = train.board || { code: "?", name: null };
   const alight = train.alight || { code: "?", name: null };
   const dayPlus = (alight.day_offset || 0) > (board.day_offset || 0);
-  const stops = train.stops_between ?? 0;
+  const stops = train.stops_between;
   const classes = train.classes || {};
   const travelClass = train.requested_class?.class;
   const trainName = (train.train_name || "").trim() || null;
@@ -124,7 +124,7 @@ export function TrainResultCard({
         <span className="text-muted-foreground">{formatDuration(train.duration_minutes)}</span>
         <span className="text-muted-foreground">·</span>
         <span className="text-muted-foreground">
-          {stops} stop{stops === 1 ? "" : "s"}
+          {stops == null ? "Stops not verified" : `${stops} stop${stops === 1 ? "" : "s"}`}
         </span>
       </div>
 

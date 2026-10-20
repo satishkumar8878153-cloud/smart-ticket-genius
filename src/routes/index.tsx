@@ -14,6 +14,14 @@ type HomeSearch = {
 };
 
 export const Route = createFileRoute("/")({
+  head: () => ({ meta: [
+    { title: "Smart Ticket AI — Train Timetable Search" },
+    { name: "description", content: "Search railway timetable records with Smart Ticket AI. Current operation and live seat availability require official verification." },
+    { property: "og:title", content: "Smart Ticket AI — Train Timetable Search" },
+    { property: "og:description", content: "Find timetable options and ask Mission AI about your journey. Live availability is not verified." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
+  ] }),
   validateSearch: (search: Record<string, unknown>): HomeSearch => ({
     from: typeof search.from === "string" ? search.from : undefined,
     to: typeof search.to === "string" ? search.to : undefined,

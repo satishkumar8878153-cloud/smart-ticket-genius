@@ -261,6 +261,7 @@ export function ResultsList({
         <p className="mt-1 text-xs text-muted-foreground/80">
           Live seat availability is not connected — this is timetable search only.
         </p>
+        {data.search_summary?.note ? <p className="mt-2 text-xs text-muted-foreground">{data.search_summary.note}</p> : null}
         <p className="mt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Try another station pair
         </p>
@@ -299,6 +300,7 @@ export function ResultsList({
 
   return (
     <div className={cn("space-y-4", compact ? "mt-2" : "mt-6")}>
+      {compact && data.search_summary?.note ? <p className="text-xs text-muted-foreground">{data.search_summary.note}</p> : null}
       {!compact ? (
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -320,13 +322,13 @@ export function ResultsList({
                 <ul className="mt-1 list-inside list-disc space-y-0.5">
                   {(data.search_summary.origin_primary?.length ?? 0) > 0 ? (
                     <li>
-                      {data.search_summary.origin_primary!.length} boarding stations checked
+                      {data.search_summary.origin_primary?.length} boarding stations checked
                       near your origin
                     </li>
                   ) : null}
                   {(data.search_summary.destination_primary?.length ?? 0) > 0 ? (
                     <li>
-                      {data.search_summary.destination_primary!.length} destination stations
+                      {data.search_summary.destination_primary?.length} destination stations
                       checked
                     </li>
                   ) : null}
@@ -355,6 +357,7 @@ export function ResultsList({
                   Timetable ranking only — not live seat availability; operating day not
                   verified.
                 </p>
+                {data.search_summary.note ? <p className="mt-1 text-xs text-muted-foreground">{data.search_summary.note}</p> : null}
               </div>
             ) : null}
             {isNearbyOnly ? (

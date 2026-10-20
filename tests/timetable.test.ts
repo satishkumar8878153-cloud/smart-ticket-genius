@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { matchStations, searchHistoricalTimetable } from "./timetable";
+import { matchStations, searchHistoricalTimetable } from "../src/lib/timetable";
 
 // Literal published DataMeet record, not generated railway inventory.
 const record = {

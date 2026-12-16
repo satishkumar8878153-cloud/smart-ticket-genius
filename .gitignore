@@ -29,3 +29,8 @@ backend/scripts/data/
 # Nitro / Wrangler build output
 .output
 .wrangler
+
+# Environment secrets — never commit
+.env
+.env.*
+!.env.example

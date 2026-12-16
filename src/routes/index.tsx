@@ -60,11 +60,12 @@ function Home() {
       <main className="mx-auto max-w-3xl px-4 pb-16 pt-8 sm:px-6">
         <section className="text-center">
           <h1 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">
-            Find the right train, faster.
+            Ticket nahi mil raha? Kahin se bhi dhoondho.
           </h1>
           <p className="mx-auto mt-2 max-w-lg text-pretty text-sm text-muted-foreground sm:text-base">
-            Search the railway timetable across major stations and trains. Live seat availability is
-            not connected yet — check official IRCTC for current availability.
+            Direct train na mile to paas ke station se milne wali trains bhi dikhayenge — jaise
+            Patna ki jagah Ara ya Buxar se. Live seat availability abhi connected nahi hai, woh
+            official IRCTC par check karo.
           </p>
 
           <button

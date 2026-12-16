@@ -25,3 +25,7 @@ dist-ssr
 
 # Local all-train collection artifacts (large)
 backend/scripts/data/
+
+# Nitro / Wrangler build output
+.output
+.wrangler

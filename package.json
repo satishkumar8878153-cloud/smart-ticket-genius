@@ -10,7 +10,8 @@
     "preview": "node scripts/preview.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "security:gate": "node scripts/security-gate.mjs"
+    "security:gate": "node scripts/security-gate.mjs",
+    "test": "bun test"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

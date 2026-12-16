@@ -2,12 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertCircle, ArrowLeft, Bot, RefreshCw, Send, Train, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/smart-ticket/ThemeToggle";
-import { ChatRecommendationCards } from "@/components/smart-ticket/ChatRecommendationCards";
+import { ResultsList } from "@/components/smart-ticket/ResultsList";
 import {
-  SUGGESTED_PROMPTS,
-  sendChatMessage,
-  type ChatMessage,
-} from "@/services/chat.service";
+  askMission,
+  parseJourneyMessage,
+  smartSearch,
+  type RouteSearchResponse,
+} from "@/lib/api";
 
 export const Route = createFileRoute("/chat")({
   head: () => ({
@@ -16,13 +17,13 @@ export const Route = createFileRoute("/chat")({
       {
         name: "description",
         content:
-          "Chat with Mission AI to find trains, confirmation chances and Tatkal strategies in plain language.",
+          "Chat with Mission AI to find timetable trains and nearby-station alternatives in plain language.",
       },
       { property: "og:title", content: "Ask Mission AI — Smart Ticket AI" },
       {
         property: "og:description",
         content:
-          "Ask about routes, dates and seat confirmation chances and get AI-ranked train recommendations.",
+          "Ask about routes and dates and get timetable options with clear reasons. Live seat availability is not connected.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -31,8 +32,65 @@ export const Route = createFileRoute("/chat")({
   component: ChatPage,
 });
 
+const SUGGESTED_PROMPTS = [
+  "Patna to Mumbai tomorrow in 3A",
+  "Delhi to Patna in SL",
+  "Bhagalpur se Patna kal",
+  "Bengaluru to Chennai tomorrow",
+];
+
+type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  result?: RouteSearchResponse | null;
+  createdAt: number;
+};
+
 function uid() {
   return Math.random().toString(36).slice(2);
+}
+
+/**
+ * Mission AI chat — same canonical Smart Search engine as the home page.
+ * Parseable journeys go straight to smartSearch; anything else goes to the
+ * backend /chat, which runs the same engine. Timetable only: no invented
+ * confirmation chances, fares, or live availability.
+ */
+async function sendMissionMessage(text: string): Promise<{
+  reply: string;
+  result: RouteSearchResponse | null;
+}> {
+  const parsed = parseJourneyMessage(text);
+  if (parsed?.from && parsed?.to) {
+    const data = await smartSearch({
+      from: parsed.from,
+      to: parsed.to,
+      journey_date: parsed.journey_date,
+      class_code: parsed.class_code || "SL",
+    });
+    const directN = data.search_summary?.direct_count ?? data.direct_trains?.length ?? 0;
+    const altN = data.search_summary?.alternative_count ?? data.nearby_options?.length ?? 0;
+    const rec = data.recommendation;
+    let reply =
+      directN + altN > 0
+        ? `Found ${directN} direct and ${altN} alternative timetable option${directN + altN === 1 ? "" : "s"} for ${parsed.from} → ${parsed.to}.`
+        : `No trains found in the timetable for ${parsed.from} → ${parsed.to}. Try nearby cities or another date.`;
+    if (rec?.train_number) {
+      reply += `\n\nBest timetable option: ${rec.train_number}${rec.train_name ? ` ${rec.train_name}` : ""}`;
+      if (rec.why || rec.reason) reply += ` — ${rec.why || rec.reason}`;
+    }
+    reply +=
+      "\n\nTimetable only — operating day and live seat availability are not verified.";
+    return { reply, result: data.trains?.length ? data : null };
+  }
+
+  const res = await askMission(text);
+  const route = res.route || res.result || null;
+  return {
+    reply: res.reply || "I couldn't find a good answer yet.",
+    result: route?.trains?.length ? route : null,
+  };
 }
 
 function ChatPage() {
@@ -52,15 +110,15 @@ function ChatPage() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, pending]);
 
-  async function run(text: string, history: ChatMessage[]) {
+  async function run(text: string) {
     setPending(true);
     setError(null);
     setLastAttempt(text);
     try {
-      const { reply, result, recommendation } = await sendChatMessage(text, history);
+      const { reply, result } = await sendMissionMessage(text);
       setMessages((prev) => [
         ...prev,
-        { id: uid(), role: "assistant", content: reply, result, recommendation, createdAt: Date.now() },
+        { id: uid(), role: "assistant", content: reply, result, createdAt: Date.now() },
       ]);
       setLastAttempt(null);
     } catch (err) {
@@ -84,16 +142,14 @@ function ChatPage() {
       content: trimmed,
       createdAt: Date.now(),
     };
-    const history = messages;
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
-    await run(trimmed, history);
+    await run(trimmed);
   }
 
   function retry() {
     if (!lastAttempt) return;
-    const history = messages.slice(0, -1);
-    void run(lastAttempt, history);
+    void run(lastAttempt);
   }
 
   return (
@@ -118,7 +174,7 @@ function ChatPage() {
           <div className="min-w-0">
             <h1 className="text-base font-bold leading-tight">Ask Mission AI</h1>
             <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
-              Chat · Plan · Confirm
+              Chat · Plan · Decide
             </div>
           </div>
         </div>
@@ -136,8 +192,9 @@ function ChatPage() {
                 <div className="text-sm font-semibold">Tell me about your journey</div>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                Ask in plain English or Hinglish — I'll find the trains with the best
-                confirmation chances.
+                Ask in plain English or Hinglish — I'll check the timetable, including
+                nearby boarding stations, and explain the practical options. Live seat
+                availability is not connected yet.
               </p>
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 {SUGGESTED_PROMPTS.map((p) => (
@@ -171,7 +228,7 @@ function ChatPage() {
                       : "max-w-[85%] whitespace-pre-line text-sm leading-relaxed text-foreground/90"
                   }
                 >
-                  {m.role === "assistant" ? m.content.replace(/\*\*/g, "") : m.content}
+                  {m.content}
                 </div>
                 {m.role === "user" && (
                   <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-2xl border border-border/60 bg-card/70 text-muted-foreground">
@@ -179,9 +236,9 @@ function ChatPage() {
                   </div>
                 )}
               </div>
-              {m.recommendation?.best ? (
+              {m.result?.trains?.length ? (
                 <div className="pl-11">
-                  <ChatRecommendationCards data={m.recommendation} />
+                  <ResultsList data={m.result} compact />
                 </div>
               ) : null}
             </div>

@@ -1,8 +1,13 @@
 import os
 from datetime import date as _date
-from supabase import create_client, Client
 import time
 from threading import Lock
+
+try:
+    from supabase import create_client, Client
+except ImportError:  # allow import (and unit tests) without the package;
+    create_client = None  # get_client() then fails honestly, see below.
+    Client = object  # type: ignore[assignment,misc]
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
@@ -44,6 +49,8 @@ STATION_ALIASES: dict[str, list[str]] = {
 def get_client() -> Client:
     global _client
     if _client is None:
+        if create_client is None:
+            raise RuntimeError("supabase package is not installed.")
         if not SUPABASE_URL or not SUPABASE_KEY:
             raise RuntimeError(
                 "SUPABASE_URL and SUPABASE_KEY must be set as environment variables."

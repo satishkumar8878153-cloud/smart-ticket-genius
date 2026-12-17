@@ -496,6 +496,33 @@ export type MyTripsResponse = {
   trips: Trip[];
 };
 
+export type LiveTrainStatusResponse = {
+  status: "OK" | "UNAVAILABLE" | string;
+  source?: string;
+  official?: boolean;
+  fetched_at?: string;
+  train_number?: string | null;
+  train_name?: string | null;
+  journey_date?: string | null;
+  running_status?: string | null;
+  status_text?: string | null;
+  current_station_code?: string | null;
+  current_station_name?: string | null;
+  next_station_code?: string | null;
+  eta_destination_at?: string | null;
+  reason?: string;
+  note?: string;
+};
+
+/** Live running status from backend /live-status (RailCore, independent). */
+export async function liveTrainStatus(trainNumber: string): Promise<LiveTrainStatusResponse> {
+  const res = await fetchRailway(`/live-status?train=${encodeURIComponent(trainNumber)}`);
+  if (!res.ok) {
+    throw new Error(`Live status failed (${res.status})`);
+  }
+  return (await res.json()) as LiveTrainStatusResponse;
+}
+
 export async function myTrips(): Promise<MyTripsResponse> {
   const res = await fetch(`${API_BASE}/my-trips`);
   if (!res.ok) {

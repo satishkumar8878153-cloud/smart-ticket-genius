@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MessageSquare, Train } from "lucide-react";
 import { useMemo, useState } from "react";
 import { SearchForm } from "@/components/smart-ticket/SearchForm";
+import { LiveTrainStatus } from "@/components/smart-ticket/LiveTrainStatus";
 import { MissionChat } from "@/components/smart-ticket/MissionChat";
 import { ThemeToggle } from "@/components/smart-ticket/ThemeToggle";
 import type { SearchQuery, TicketClass } from "@/lib/mock-data";
@@ -80,6 +81,10 @@ function Home() {
 
         <section className="mt-8">
           <SearchForm initialQuery={initialQuery} />
+        </section>
+
+        <section className="mt-6">
+          <LiveTrainStatus />
         </section>
 
         <footer className="mt-14 border-t border-border/50 pt-5 text-center text-[11px] text-muted-foreground">

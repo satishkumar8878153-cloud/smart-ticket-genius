@@ -53,10 +53,15 @@ def health() -> dict:
         "service": "smart-ticket-ai",
         "engine": "smart-search",
         "timetable_db_configured": _db_configured(),
-        "live_data": "unavailable",
+        "live_data": (
+            "railcore-live-status"
+            if os.environ.get("RAILCORE_API_KEY")
+            else "unavailable"
+        ),
         "note": (
-            "Timetable search only. Live seat availability, fares, PNR and "
-            "running status are not connected."
+            "Timetable search, plus live running status via RailCore "
+            "(independent source, not official IRCTC data) when configured. "
+            "Live seat availability, fares and PNR are not connected."
         ),
     }
 
@@ -259,6 +264,13 @@ def chat(payload: dict) -> dict:
         )
     )
     return {"reply": _chat_reply(route, source, destination), "route": route, "result": route}
+
+
+@app.get("/live-status")
+def live_status(train: str = Query(default=""), date: str = Query(default="")) -> dict:
+    from railcore_provider import live_train_status
+
+    return live_train_status(train, date.strip() or None)
 
 
 @app.post("/connection-risk")

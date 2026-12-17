@@ -15,10 +15,10 @@ type HomeSearch = {
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
-    { title: "Smart Ticket AI — Train Timetable Search" },
-    { name: "description", content: "Search railway timetable records with Smart Ticket AI. Current operation and live seat availability require official verification." },
-    { property: "og:title", content: "Smart Ticket AI — Train Timetable Search" },
-    { property: "og:description", content: "Find timetable options and ask Mission AI about your journey. Live availability is not verified." },
+    { title: "Smart Ticket AI — Ticket nahi mil raha? Kahin se bhi dhoondho" },
+    { name: "description", content: "Direct train na mile to paas ke station se milne wali trains bhi dhoondho — jaise Patna ki jagah Ara ya Buxar se. Timetable search hai; live seat availability official IRCTC par check karo." },
+    { property: "og:title", content: "Ticket nahi mil raha? Kahin se bhi dhoondho." },
+    { property: "og:description", content: "Smart Ticket AI direct train ke saath paas ke station se milne wali trains bhi dikhata hai. Live seat availability IRCTC par check karo." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },
   ] }),
@@ -74,7 +74,7 @@ function Home() {
             className="mt-6 inline-flex w-full max-w-md items-center justify-center gap-2 rounded-full bg-indigo-600 px-8 py-3.5 text-base font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:bg-indigo-500 hover:scale-[1.02] sm:w-auto"
           >
             <MessageSquare className="h-5 w-5" />
-            Ask Mission AI
+            Mission AI se poochho
           </button>
         </section>
 

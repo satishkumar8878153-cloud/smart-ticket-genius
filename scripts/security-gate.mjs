@@ -8,6 +8,7 @@
  * Usage: node scripts/security-gate.mjs
  */
 import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 
 const BLOCKING = new Set(["high", "critical"]);
 
@@ -60,8 +61,25 @@ if (findings.length === 0) {
 
 console.error(`Security gate FAILED: ${findings.length} high/critical finding(s).\n`);
 for (const f of findings) {
-  console.error(
-    `  [${f.severity.toUpperCase()}] ${f.name} (${f.range}) — ${f.fixAvailable ? "fix available" : "no automatic fix"}`,
+  const line = `[${f.severity.toUpperCase()}] ${f.name} (${f.range}) — ${f.fixAvailable ? "fix available" : "no automatic fix"}`;
+  console.error(`  ${line}`);
+  // GitHub annotation: visible on the run page without opening logs,
+  // so the blocking packages are identifiable from the annotations list.
+  if (process.env.GITHUB_ACTIONS) {
+    console.log(`::error title=Security gate::${line}`);
+  }
+}
+// Step summary: same list, readable on the run summary page.
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const rows = findings
+    .map(
+      (f) =>
+        `| ${f.severity} | ${f.name} | ${f.range} | ${f.fixAvailable ? "yes" : "no"} |`,
+    )
+    .join("\n");
+  appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    `## Security gate FAILED — ${findings.length} high/critical finding(s)\n\n| Severity | Package | Affected range | Fix available |\n| --- | --- | --- | --- |\n${rows}\n`,
   );
 }
 console.error("\nResolve with `bun update <package>` / `npm audit fix`, then re-run the gate.");

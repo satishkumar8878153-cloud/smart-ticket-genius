@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { smartSearch, type RouteTrain } from "@/lib/api";
+import { resolveStations, smartSearch, type RouteTrain } from "@/lib/api";
 
 // Approximate rail km from PNBE, https://erail.in/train-enquiry/53201
 const stops = [
@@ -31,24 +31,40 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
   const [busy, setBusy] = useState(false);
   const options = candidates(from, to, limit);
   const supported = stops.some(([id]) => id === code(from));
+  const [message, setMessage] = useState("");
   async function search() {
     setBusy(true);
     setRows([]);
+    setMessage("");
     try {
+      const query = code(to);
+      let target = query === "NEW DELHI" ? "NDLS" : query;
+      if (!stops.some(([id]) => id === target) && target !== "NDLS") {
+        const matches = await resolveStations(to.trim());
+        const exact = matches.find(s => s.code === query);
+        const named = matches.filter(s => s.name?.trim().toUpperCase() === to.trim().toUpperCase());
+        target = exact?.code ?? (named.length === 1 ? named[0].code : "");
+      }
+      if (!target) {
+        setMessage("To mein list se exact station chunein, jaise New Delhi (NDLS).");
+        return;
+      }
       setRows(await Promise.all(options.map(async ({ id }) => {
         try {
-          const data = await smartSearch({ from: id, to: to.trim(), journey_date: date,
+          const data = await smartSearch({ from: id, to: target, journey_date: date,
             class_code: cls === "ALL" ? "SL" : cls });
           if (data.search_summary?.error) return { id, trains: null };
           const trains = (data.direct_trains?.length ? data.direct_trains : data.trains)
             .filter(t => t.board?.code === id && t.train_number && t.alight?.code &&
               (t.category ? t.category === "direct" : !t.has_nearby) &&
-              (!stops.some(([key]) => key === code(to)) || t.alight.code === code(to)));
+              t.alight.code === target);
           return { id, trains };
         } catch {
           return { id, trains: null };
         }
       })));
+    } catch {
+      setMessage("Station ka data nahi mila. Dobara try karein.");
     } finally {
       setBusy(false);
     }
@@ -73,6 +89,8 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
             {busy ? "Dhoondh rahe hain…" : "Paas ke stations se trains dekhein"}
           </button>
           <div aria-live="polite" className="mt-2 space-y-2 text-sm">
+            {message && <p>{message}</p>}
+            {rows.length > 0 && <p className="font-semibold">Sirf purane timetable ke matches. Is date par train chalna, station par rukna aur seat milna verify nahi hua. <a className="underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">IRCTC par check karein</a></p>}
             {!options.length && "Is range mein doosra boarding station nahi mila. Range badhayein."}
             {options.map(s => {
               const row = rows.find(r => r.id === s.id);
@@ -82,7 +100,6 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
                   !row.trains.length ? <p>Schedule mein matching train nahi mili.</p> :
                   row.trains.map((t, i) => <p key={i} className="mt-1 border-t pt-1">
                     {t.train_number} {t.train_name} · {s.id} → {t.alight.code}
-                    {t.board.departure && " · " + t.board.departure}
                   </p>))}
               </section>;
             })}

@@ -61,7 +61,7 @@ def health() -> dict:
         "note": (
             "Timetable search, plus live running status via RailCore "
             "(independent source, not official IRCTC data) when configured. "
-            "Live seat availability, fares and PNR are not connected."
+            "Seat enquiries require provider access. No booking or PNR service."
         ),
     }
 
@@ -278,6 +278,13 @@ def connection_risk(payload: dict) -> dict:
     from connection_risk import assess_connection
 
     return assess_connection(payload or {})
+
+
+@app.post("/seat-check")
+def seat_check(payload: dict):
+    from fastapi.responses import JSONResponse
+    from seat_check import check
+    return JSONResponse(check(payload), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/my-trips")

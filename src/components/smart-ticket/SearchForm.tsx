@@ -1,3 +1,4 @@
+import { NearbyBoarding } from "./NearbyBoarding";
 import { ArrowRightLeft, CalendarDays, Clock, Loader2, MapPin, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -360,6 +361,8 @@ export function SearchForm({
           </Button>
         </div>
       </form>
+      <NearbyBoarding key={JSON.stringify([source, destination, date, travelClass])}
+        from={source} to={destination} date={date} cls={travelClass} />
 
       {recent.length > 0 && !routeData && !routeLoading ? (
         <div className="mt-4">

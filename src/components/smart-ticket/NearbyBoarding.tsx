@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { resolveStations, smartSearch, type RouteTrain } from "@/lib/api";
+import { API_BASE, resolveStations, smartSearch, type RouteTrain } from "@/lib/api";
 
 // Approximate rail km from PNBE, https://erail.in/train-enquiry/53201
 const stops = [
@@ -110,7 +110,7 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
       </label>
       <p className="text-sm">Kisi bhi route ke 1–6 codes daalein. Sirf wahi stations chunein jahan aap pahunch sakte hain. In par distance filter nahi lagta.</p>
       <a className="my-2 block rounded-xl border p-3 text-center font-semibold underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">Live seats IRCTC par check karein ↗</a>
-      <p className="mb-3 text-sm">IRCTC par boarding code, destination, date, class aur quota chunein. Yahan live seats nahi dikhayi jaati.</p>
+      <p className="mb-3 text-sm">IRCTC par boarding code, destination, date, class aur quota chunein. Seat check ke liye provider access zaroori hai.</p>
       {!supported && !ids.length ? <p>Automatic distance ke liye Patna–Buxar route ka station chunein, ya upar apne codes daalein.</p> :
         <>
           {!ids.length && <div className="flex flex-wrap gap-2">
@@ -136,13 +136,56 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
                 <strong>{s.distance ? s.name + " (" + s.id + ") · " + s.distance + " km" : s.id}</strong>
                 {row && (!row.trains ? <p>Station code ya timetable verify nahi hua. Thodi der baad dobara try karein.</p> :
                   !row.trains.length ? <p>Schedule mein matching train nahi mili.</p> :
-                  row.trains.map((t, i) => <p key={i} className="mt-1 border-t pt-1">
+                  row.trains.map((t, i) => <div key={[t.train_number,s.id,t.alight.code,i].join("-")} className="mt-1 border-t pt-1">
                     {t.train_number} {t.train_name} · {s.id} → {t.alight.code}
-                  </p>))}
+                    <SeatCheck train={t.train_number} from={s.id} to={t.alight.code} date={date} cls={cls} />
+                  </div>))}
               </section>;
             })}
           </div>
         </>}
     </details>
   );
+}
+
+function SeatCheck({train,from,to,date,cls}: Props & { train: string }) {
+  const [quota,setQuota] = useState("GN");
+  const [busy,setBusy] = useState(false);
+  const [result,setResult] = useState("");
+  async function run() {
+    setBusy(true);
+    setResult("");
+    try {
+      const response = await fetch(API_BASE + "/seat-check", {
+        method:"POST", headers:{"Content-Type":"application/json"}, cache:"no-store",
+        signal:AbortSignal.timeout(22000),
+        body:JSON.stringify({train_number:train,from,to,date,class:cls,quota}),
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!data.as_of || data.source !== "RailCore") {
+        setResult(data.status === "RETRY" ? "Thodi der baad dobara try karein ya IRCTC par dekhein." :
+          "Seat data verify nahi hua. IRCTC par check karein.");
+        return;
+      }
+      const time = new Date(data.as_of).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});
+      setResult([data.status, data.count ?? "", "· RailCore ·",time,"IST · Booking se pehle verify karein."].join(" "));
+    } catch {
+      setResult("Seat data nahi mila. IRCTC par check karein.");
+    } finally { setBusy(false); }
+  }
+  return <details className="my-2">
+    <summary className="cursor-pointer font-semibold underline">Seat check · {cls}</summary>
+    <p className="my-2">{train} · {from} → {to} · {date} · {cls}</p>
+    <label>Quota <select className="rounded border bg-background p-2" disabled={busy}
+      value={quota} onChange={e=>{setQuota(e.target.value);setResult("");}}>
+      <option value="GN">General</option><option value="TQ">Tatkal</option>
+      <option value="LD">Ladies</option><option value="SS">Lower berth / Senior citizen</option>
+    </select></label>
+    <button type="button" disabled={busy} onClick={()=>void run()} className="m-2 rounded-lg bg-indigo-600 p-2 text-white">
+      {busy ? "Checking…" : "RailCore par check karein"}
+    </button>
+    <p role="status">{result}</p>
+    <a className="underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">Official IRCTC par dekhein ↗</a>
+  </details>;
 }

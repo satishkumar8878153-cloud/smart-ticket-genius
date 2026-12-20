@@ -1,0 +1,93 @@
+import { useState } from "react";
+import { smartSearch, type RouteTrain } from "@/lib/api";
+
+// Approximate rail km from PNBE, https://erail.in/train-enquiry/53201
+const stops = [
+  ["PNBE", "Patna", 0], ["DNR", "Danapur", 10], ["BTA", "Bihta", 27],
+  ["ARA", "Ara", 49], ["BEA", "Bihiya", 71], ["DURE", "Dumraon", 101],
+  ["BXR", "Buxar", 118],
+] as const;
+
+function code(input: string) {
+  const name = input.trim().toUpperCase().replace(/\s+(JN\.?|JUNCTION)$/, "");
+  return stops.find(([id, label]) => id === name || label.toUpperCase() === name)?.[0]
+    ?? (name === "ARRAH" ? "ARA" : name);
+}
+
+function candidates(from: string, to: string, limit: number) {
+  const start = stops.find(([id]) => id === code(from));
+  if (!start) return [];
+  return stops.map(([id, name, km]) => ({ id, name, distance: Math.abs(km - start[2]) }))
+    .filter(s => s.distance > 0 && s.distance <= limit && s.id !== code(to))
+    .sort((a, b) => a.distance - b.distance);
+}
+
+type Props = { from: string; to: string; date: string; cls: string };
+type Row = { id: string; trains: RouteTrain[] | null };
+
+export function NearbyBoarding({ from, to, date, cls }: Props) {
+  const [limit, setLimit] = useState(50);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [busy, setBusy] = useState(false);
+  const options = candidates(from, to, limit);
+  const supported = stops.some(([id]) => id === code(from));
+  async function search() {
+    setBusy(true);
+    setRows([]);
+    try {
+      setRows(await Promise.all(options.map(async ({ id }) => {
+        try {
+          const data = await smartSearch({ from: id, to: to.trim(), journey_date: date,
+            class_code: cls === "ALL" ? "SL" : cls });
+          if (data.search_summary?.error) return { id, trains: null };
+          const trains = (data.direct_trains?.length ? data.direct_trains : data.trains)
+            .filter(t => t.board?.code === id && t.train_number && t.alight?.code &&
+              (t.category ? t.category === "direct" : !t.has_nearby) &&
+              (!stops.some(([key]) => key === code(to)) || t.alight.code === code(to)));
+          return { id, trains };
+        } catch {
+          return { id, trains: null };
+        }
+      })));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className="mt-4 rounded-xl border border-indigo-400/50 p-3">
+      <summary className="cursor-pointer font-semibold">Nearby Station Search</summary>
+      <p className="my-2 text-sm">Patna–Buxar route ke 7 stations • Rail ki lagbhag doori. Road se doori alag ho sakti hai.</p>
+      {!supported ? <p>From mein Patna, Danapur, Bihta, Ara, Bihiya, Dumraon ya Buxar chunein.</p> :
+        <>
+          <div className="flex flex-wrap gap-2">
+            {[10, 25, 50, 100, 120].map(km =>
+              <button key={km} type="button" disabled={busy} aria-pressed={km === limit}
+                className={km === limit ? "rounded-lg bg-indigo-600 p-2 text-white" : "rounded-lg border p-2"}
+                onClick={() => { setLimit(km); setRows([]); }}>{km} km</button>)}
+          </div>
+          <p className="my-2 text-sm">Station tak ka samay aur kharcha pehle check karein. Timetable purana ho sakta hai. IRCTC par train aur seat verify karein. Confirmation ki guarantee nahi hai.</p>
+          <button type="button" className="w-full rounded-xl bg-indigo-600 p-3 font-semibold text-white disabled:opacity-60"
+            disabled={busy || !options.length || !date || !to.trim() || code(from) === code(to)}
+            onClick={() => void search()}>
+            {busy ? "Dhoondh rahe hain…" : "Paas ke stations se trains dekhein"}
+          </button>
+          <div aria-live="polite" className="mt-2 space-y-2 text-sm">
+            {!options.length && "Is range mein doosra boarding station nahi mila. Range badhayein."}
+            {options.map(s => {
+              const row = rows.find(r => r.id === s.id);
+              return <section key={s.id} className="rounded-lg border p-2">
+                <strong>{s.name} ({s.id}) · {s.distance} km</strong>
+                {row && (!row.trains ? <p>Data nahi mila. Dobara try karein.</p> :
+                  !row.trains.length ? <p>Schedule mein matching train nahi mili.</p> :
+                  row.trains.map((t, i) => <p key={i} className="mt-1 border-t pt-1">
+                    {t.train_number} {t.train_name} · {s.id} → {t.alight.code}
+                    {t.board.departure && " · " + t.board.departure}
+                  </p>))}
+              </section>;
+            })}
+          </div>
+        </>}
+    </details>
+  );
+}

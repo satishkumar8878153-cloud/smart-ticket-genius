@@ -30,10 +30,18 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
   const [rows, setRows] = useState<Row[]>([]);
   const previous = useRef(new Map<string, Row>());
   const [busy, setBusy] = useState(false);
-  const options = candidates(from, to, limit);
+  const [manual, setManual] = useState("");
+  const ids = [...new Set(manual.toUpperCase().split(/[,\s]+/).filter(Boolean))];
+  const invalid = ids.length > 6 || ids.some(id => !/^[A-Z]{1,5}$/.test(id));
+  const options = ids.length ? ids.filter(id => id !== code(to)).slice(0, 6)
+    .map(id => ({ id, distance: 0, name: id })) : candidates(from, to, limit);
   const supported = stops.some(([id]) => id === code(from));
   const [message, setMessage] = useState("");
   async function search() {
+    if (invalid || !date || date < new Date(Date.now() + 19800000).toISOString().slice(0, 10)) {
+      setMessage(invalid ? "1 se 6 station codes daalein." : "Aaj ya aage ki date chunein.");
+      return;
+    }
     setBusy(true);
     setRows([]);
     setMessage("");
@@ -50,11 +58,19 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
         setMessage("To mein list se exact station chunein, jaise New Delhi (NDLS).");
         return;
       }
+      if (ids.includes(target)) {
+        setMessage("Destination ko boarding list se hatayein.");
+        return;
+      }
       const lookup = async ({ id }: { id: string }) => {
         const key = [id, target, date, cls].join(":");
         const saved = previous.current.get(key);
         if (saved) return saved;
         try {
+          if (ids.length && !stops.some(([key]) => key === id)) {
+            const matches = await resolveStations(id);
+            if (!matches.some(m => m.code === id)) return { id, trains: null };
+          }
           const data = await smartSearch({ from: id, to: target, journey_date: date,
             class_code: cls === "ALL" ? "SL" : cls });
           if (data.search_summary?.error) return { id, trains: null };
@@ -84,32 +100,41 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
   }
 
   return (
-    <details className="mt-4 rounded-xl border border-indigo-400/50 p-3">
+    <details open className="mt-4 rounded-xl border border-indigo-400/50 p-3">
       <summary className="cursor-pointer font-semibold">Nearby Station Search</summary>
       <p className="my-2 text-sm">Patna–Buxar route ke 7 stations • Rail ki lagbhag doori. Road se doori alag ho sakti hai.</p>
-      {!supported ? <p>From mein Patna, Danapur, Bihta, Ara, Bihiya, Dumraon ya Buxar chunein.</p> :
+      <label className="block text-sm font-semibold">Apne boarding station codes se compare karein
+        <input value={manual} disabled={busy} maxLength={48} placeholder="Jaise PNBE, DNR, ARA"
+          className="my-2 block w-full rounded-lg border bg-background p-3 uppercase"
+          onChange={e => { setManual(e.target.value); setRows([]); setMessage(""); }} />
+      </label>
+      <p className="text-sm">Kisi bhi route ke 1–6 codes daalein. Sirf wahi stations chunein jahan aap pahunch sakte hain. In par distance filter nahi lagta.</p>
+      <a className="my-2 block rounded-xl border p-3 text-center font-semibold underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">Live seats IRCTC par check karein ↗</a>
+      <p className="mb-3 text-sm">IRCTC par boarding code, destination, date, class aur quota chunein. Yahan live seats nahi dikhayi jaati.</p>
+      {!supported && !ids.length ? <p>Automatic distance ke liye Patna–Buxar route ka station chunein, ya upar apne codes daalein.</p> :
         <>
-          <div className="flex flex-wrap gap-2">
+          {!ids.length && <div className="flex flex-wrap gap-2">
             {[10, 25, 50, 100, 120].map(km =>
               <button key={km} type="button" disabled={busy} aria-pressed={km === limit}
                 className={km === limit ? "rounded-lg bg-indigo-600 p-2 text-white" : "rounded-lg border p-2"}
                 onClick={() => { setLimit(km); setRows([]); }}>{km} km</button>)}
-          </div>
+          </div>}
           <p className="my-2 text-sm">Station tak ka samay aur kharcha pehle check karein. Timetable purana ho sakta hai. IRCTC par train aur seat verify karein. Confirmation ki guarantee nahi hai.</p>
           <button type="button" className="w-full rounded-xl bg-indigo-600 p-3 font-semibold text-white disabled:opacity-60"
-            disabled={busy || !options.length || !date || !to.trim() || code(from) === code(to)}
+            disabled={busy || !options.length || !date || !to.trim() || (!ids.length && code(from) === code(to))}
             onClick={() => void search()}>
-            {busy ? "Dhoondh rahe hain…" : "Paas ke stations se trains dekhein"}
+            {busy ? "Dhoondh rahe hain…" : ids.length ? "Stations compare karein" : "Paas ke stations se trains dekhein"}
           </button>
           <div aria-live="polite" className="mt-2 space-y-2 text-sm">
             {message && <p>{message}</p>}
             {rows.length > 0 && <p className="font-semibold">Sirf purane timetable ke matches. Is date par train chalna, station par rukna aur seat milna verify nahi hua. <a className="underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">IRCTC par check karein</a></p>}
-            {!options.length && "Is range mein doosra boarding station nahi mila. Range badhayein."}
+            {ids.length > 0 && !options.length && "Boarding aur destination alag chunein."}
+            {!ids.length && !options.length && "Is range mein doosra boarding station nahi mila. Range badhayein."}
             {options.map(s => {
               const row = rows.find(r => r.id === s.id);
               return <section key={s.id} className="rounded-lg border p-2">
-                <strong>{s.name} ({s.id}) · {s.distance} km</strong>
-                {row && (!row.trains ? <p>Poora timetable nahi mila. Thodi der baad dobara try karein.</p> :
+                <strong>{s.distance ? s.name + " (" + s.id + ") · " + s.distance + " km" : s.id}</strong>
+                {row && (!row.trains ? <p>Station code ya timetable verify nahi hua. Thodi der baad dobara try karein.</p> :
                   !row.trains.length ? <p>Schedule mein matching train nahi mili.</p> :
                   row.trains.map((t, i) => <p key={i} className="mt-1 border-t pt-1">
                     {t.train_number} {t.train_name} · {s.id} → {t.alight.code}

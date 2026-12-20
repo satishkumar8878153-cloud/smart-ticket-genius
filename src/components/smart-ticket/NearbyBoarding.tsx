@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { resolveStations, smartSearch, type RouteTrain } from "@/lib/api";
 
 // Approximate rail km from PNBE, https://erail.in/train-enquiry/53201
@@ -28,6 +28,7 @@ type Row = { id: string; trains: RouteTrain[] | null };
 export function NearbyBoarding({ from, to, date, cls }: Props) {
   const [limit, setLimit] = useState(50);
   const [rows, setRows] = useState<Row[]>([]);
+  const previous = useRef(new Map<string, Row>());
   const [busy, setBusy] = useState(false);
   const options = candidates(from, to, limit);
   const supported = stops.some(([id]) => id === code(from));
@@ -49,7 +50,10 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
         setMessage("To mein list se exact station chunein, jaise New Delhi (NDLS).");
         return;
       }
-      setRows(await Promise.all(options.map(async ({ id }) => {
+      const lookup = async ({ id }: { id: string }) => {
+        const key = [id, target, date, cls].join(":");
+        const saved = previous.current.get(key);
+        if (saved) return saved;
         try {
           const data = await smartSearch({ from: id, to: target, journey_date: date,
             class_code: cls === "ALL" ? "SL" : cls });
@@ -58,11 +62,20 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
             .filter(t => t.board?.code === id && t.train_number && t.alight?.code &&
               (t.category ? t.category === "direct" : !t.has_nearby) &&
               t.alight.code === target);
+          if (!trains.length && data.search_summary?.note?.includes("Historical DataMeet")) {
+            return { id, trains: null };
+          }
+          if (trains.length) previous.current.set(key, { id, trains });
           return { id, trains };
         } catch {
           return { id, trains: null };
         }
-      })));
+      };
+      const found: Row[] = [];
+      for (let offset = 0; offset < options.length; offset += 2) {
+        found.push(...await Promise.all(options.slice(offset, offset + 2).map(lookup)));
+        setRows([...found]);
+      }
     } catch {
       setMessage("Station ka data nahi mila. Dobara try karein.");
     } finally {
@@ -96,7 +109,7 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
               const row = rows.find(r => r.id === s.id);
               return <section key={s.id} className="rounded-lg border p-2">
                 <strong>{s.name} ({s.id}) · {s.distance} km</strong>
-                {row && (!row.trains ? <p>Data nahi mila. Dobara try karein.</p> :
+                {row && (!row.trains ? <p>Poora timetable nahi mila. Thodi der baad dobara try karein.</p> :
                   !row.trains.length ? <p>Schedule mein matching train nahi mili.</p> :
                   row.trains.map((t, i) => <p key={i} className="mt-1 border-t pt-1">
                     {t.train_number} {t.train_name} · {s.id} → {t.alight.code}

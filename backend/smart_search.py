@@ -330,6 +330,20 @@ def _build_train_index(stops: list) -> dict[str, dict[str, dict]]:
     return trains
 
 
+def _has_stop_evidence(stop: dict, *, boarding: bool) -> bool:
+    """Require a usable event and exclude pass-through or ambiguous minute records."""
+    arrival = stop.get("arrival_time") or stop.get("arrival")
+    departure = stop.get("departure_time") or stop.get("departure")
+    required, other = (departure, arrival) if boarding else (arrival, departure)
+    minute = _parse_time_minutes(required)
+    if minute is None or not 0 <= minute < 1440:
+        return False
+    if not other:  # Origin departure or terminal arrival
+        return True
+    opposite = _parse_time_minutes(other)
+    return opposite is not None and 0 <= opposite < 1440 and opposite != minute
+
+
 def _pair(
     train_number: str,
     stop_map: dict,
@@ -340,6 +354,8 @@ def _pair(
 ) -> dict | None:
     board, alight = stop_map.get(sc), stop_map.get(dc)
     if not board or not alight:
+        return None
+    if not _has_stop_evidence(board, boarding=True) or not _has_stop_evidence(alight, boarding=False):
         return None
     seq_b, seq_a = board.get("stop_sequence"), alight.get("stop_sequence")
     if seq_b is None or seq_a is None:

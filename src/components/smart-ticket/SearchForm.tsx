@@ -21,7 +21,6 @@ import {
 import { ResultsList } from "@/components/smart-ticket/ResultsList";
 
 const CLASS_OPTIONS: { code: string; label: string }[] = [
-  { code: "ALL", label: "All classes" },
   { code: "SL", label: "Sleeper" },
   { code: "3A", label: "AC 3-Tier" },
   { code: "2A", label: "AC 2-Tier" },
@@ -47,7 +46,7 @@ function loadRecent(): RecentItem[] {
     const parsed = JSON.parse(raw) as RecentItem[];
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((x) => x && typeof x.from === "string" && typeof x.to === "string")
+      .filter((x) => x && typeof x.from === "string" && typeof x.to === "string" && x.classCode !== "ALL")
       .slice(0, MAX_RECENT);
   } catch {
     return [];
@@ -202,9 +201,9 @@ export function SearchForm({
   const [source, setSource] = useState(initialQuery?.source ?? "New Delhi");
   const [destination, setDestination] = useState(initialQuery?.destination ?? "Patna");
   const [date, setDate] = useState(
-    () => initialQuery?.date ?? new Date().toISOString().slice(0, 10),
+    () => initialQuery?.date ?? new Date(Date.now() + 19800000).toISOString().slice(0, 10),
   );
-  const [travelClass, setTravelClass] = useState<string>(initialQuery?.travelClass ?? "ALL");
+  const [travelClass, setTravelClass] = useState<string>(initialQuery?.travelClass ?? "SL");
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeData, setRouteData] = useState<RouteSearchResponse | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -364,6 +363,7 @@ export function SearchForm({
       <NearbyBoarding key={JSON.stringify([source, destination, date, travelClass])}
         from={source} to={destination} date={date} cls={travelClass} />
 
+      <p className="mt-3 text-xs text-muted-foreground">Android par Chrome menu ⋮ se Add to Home screen chunein. Search ke liye internet chahiye.</p>
       {recent.length > 0 && !routeData && !routeLoading ? (
         <div className="mt-4">
           <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">

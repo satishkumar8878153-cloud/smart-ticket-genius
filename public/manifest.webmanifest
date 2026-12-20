@@ -1,0 +1,16 @@
+{
+  "name": "Smart Ticket AI",
+  "short_name": "Smart Ticket",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#3730a3",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/train-app.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

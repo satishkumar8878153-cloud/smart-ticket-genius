@@ -13,6 +13,7 @@ export type LiveAvailabilityJourney = {
   fromCode?: string | null;
   toCode?: string | null;
   journeyDate?: string | null;
+  quota?: string;
   travelClass?: string | null;
 };
 
@@ -37,6 +38,7 @@ export function buildJourneyClipboardText(j: LiveAvailabilityJourney): string {
   const cls = (j.travelClass || "").trim().toUpperCase();
   if (cls) parts.push(cls);
 
+  if (j.quota) parts.push("Quota " + j.quota);
   return parts.join(" | ");
 }
 
@@ -66,58 +68,45 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function openIrctc(): void {
-  window.open(IRCTC_TRAIN_SEARCH_URL, "_blank", "noopener,noreferrer");
-}
-
-export function CheckLiveAvailabilityButton({
-  journey,
-  className,
-  compact = false,
-}: {
+export function CheckLiveAvailabilityButton({ journey, className, compact = false }: {
   journey: LiveAvailabilityJourney;
   className?: string;
   compact?: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
-
-  const onClick = async () => {
-    if (busy) return;
-    setBusy(true);
-    const text = buildJourneyClipboardText(journey);
-    let copied = false;
-    try {
-      if (text) copied = await copyText(text);
-    } finally {
-      openIrctc();
-      if (copied) {
-        toast.success("Journey details copied. Paste them on IRCTC to check live availability.");
-      } else {
-        toast.message("IRCTC opened. Please enter your journey details manually.");
-      }
-      setBusy(false);
-    }
-  };
-
+  const [quota, setQuota] = useState("GN");
+  const [selected, setSelected] = useState("");
+  const cls = selected || journey.travelClass || "";
+  const text = buildJourneyClipboardText({ ...journey, travelClass: cls, quota });
   return (
-    <div className={cn("w-full min-w-0", className)}>
-      <Button
-        type="button"
-        variant="outline"
-        size={compact ? "sm" : "default"}
-        disabled={busy}
-        onClick={onClick}
-        className={cn(
-          "h-9 w-full max-w-full gap-1.5 rounded-xl border-border/70 bg-background/50 text-xs font-medium text-foreground hover:bg-muted/50 sm:w-auto sm:min-w-0",
-          compact && "h-8 px-2.5 text-[11px]",
-        )}
-      >
-        <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-80" />
-        <span className="truncate">Check Live Availability</span>
-      </Button>
-      <p className="mt-1 text-[10px] leading-snug text-muted-foreground/80">
-        Opens official IRCTC — not live data inside this app
-      </p>
-    </div>
+    <details className={cn("w-full min-w-0 text-sm", compact && "text-xs", className)}>
+      <summary className="cursor-pointer py-3 font-semibold underline">Seat check · Indian Railways</summary>
+      <p>Official site par details khud bharein. Yahan live seats nahi dikhayi jaati.</p>
+      <div className="my-2 flex flex-wrap gap-2">
+        <label>Class <select className="min-h-11 rounded border bg-background p-1"
+          value={cls} onChange={e => setSelected(e.target.value)}>
+          <option value="" disabled>Chunein</option>
+          {[...new Set([journey.travelClass, "SL","3A","2A","1A","3E","2S","CC","EC"])].map(c =>
+            c && <option key={c} value={c}>{c}</option>)}
+        </select></label>
+        <label>Quota <select className="min-h-11 rounded border bg-background p-1"
+          value={quota} onChange={e => setQuota(e.target.value)}>
+          <option value="GN">General</option><option value="TQ">Tatkal</option>
+          <option value="LD">Ladies</option><option value="SS">Lower berth</option>
+        </select></label>
+      </div>
+      <p className="select-text break-words rounded-lg bg-muted p-2">{text}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button type="button" variant="outline" className="min-h-11" disabled={!cls}
+          onClick={async () => {
+            if (await copyText(text)) toast.success("Journey details copy ho gayi");
+            else toast.message("Upar ka text select karke copy karein.");
+          }}>Details copy karein</Button>
+        <a href="https://www.indianrail.gov.in/enquiry/SEAT/SeatAvailability.html"
+          target="_blank" rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-white">
+          Railway enquiry kholein <ExternalLink className="h-4 w-4" />
+        </a>
+      </div>
+    </details>
   );
 }

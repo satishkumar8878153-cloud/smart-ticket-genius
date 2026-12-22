@@ -204,7 +204,12 @@ export function SearchForm({
     () => initialQuery?.date ?? new Date(Date.now() + 19800000).toISOString().slice(0, 10),
   );
   const [travelClass, setTravelClass] = useState<string>(initialQuery?.travelClass ?? "SL");
-  const [routeLoading, setRouteLoading] = useState(false);
+  const formKey = JSON.stringify([source.trim(), destination.trim(), date, travelClass]);
+  const [submittedKey, setSubmittedKey] = useState("");
+  const requestId = useRef(0);
+  const matchesForm = formKey === submittedKey;
+  const [pending, setRouteLoading] = useState(false);
+  const routeLoading = matchesForm && pending;
   const [routeData, setRouteData] = useState<RouteSearchResponse | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [recent, setRecent] = useState<RecentItem[]>([]);
@@ -244,6 +249,14 @@ export function SearchForm({
       const cls = override?.classCode ?? travelClass;
       if (!src || !dst) return;
 
+      const id = ++requestId.current;
+      setSubmittedKey(JSON.stringify([src, dst, d, cls]));
+      setRouteData(null);
+      if (!d || d < new Date(Date.now() + 19800000).toISOString().slice(0, 10)) {
+        setRouteLoading(false);
+        setRouteError("Aaj ya aage ki journey date chunein.");
+        return;
+      }
       const apiClass = cls === "ALL" ? "SL" : cls;
       setRouteLoading(true);
       setRouteError(null);
@@ -254,6 +267,7 @@ export function SearchForm({
           journey_date: d,
           class_code: apiClass,
         });
+        if (id !== requestId.current) return;
         setRouteData(data);
         const item: RecentItem = {
           from: src,
@@ -270,10 +284,11 @@ export function SearchForm({
           travelClass: (apiClass as TicketClass) || "SL",
         });
       } catch (err) {
+        if (id !== requestId.current) return;
         setRouteData(null);
         setRouteError(err instanceof Error ? err.message : "Search failed");
       } finally {
-        setRouteLoading(false);
+        if (id === requestId.current) setRouteLoading(false);
       }
     },
     [source, destination, date, travelClass, onSearch],
@@ -364,7 +379,7 @@ export function SearchForm({
         from={source} to={destination} date={date} cls={travelClass} />
 
       <p className="mt-3 text-xs text-muted-foreground">Android par Chrome menu ⋮ se Add to Home screen chunein. Search ke liye internet chahiye.</p>
-      {recent.length > 0 && !routeData && !routeLoading ? (
+      {recent.length > 0 && (!matchesForm || !routeData) && !routeLoading ? (
         <div className="mt-4">
           <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Clock className="h-3.5 w-3.5" />
@@ -398,9 +413,10 @@ export function SearchForm({
       ) : null}
 
       <ResultsList
-        data={routeData}
+        key={"results-" + formKey}
+        data={matchesForm ? routeData : null}
         loading={routeLoading}
-        error={routeError}
+        error={matchesForm ? routeError : null}
         journeyDate={date}
         onRetry={() => void runRouteSearch()}
         onSuggestion={(from, to) => {

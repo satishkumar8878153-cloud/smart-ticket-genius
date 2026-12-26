@@ -77,6 +77,15 @@ export function CheckLiveAvailabilityButton({ journey, className, compact = fals
   const [selected, setSelected] = useState("");
   const cls = selected || journey.travelClass || "";
   const text = buildJourneyClipboardText({ ...journey, travelClass: cls, quota });
+  const fields = [
+    ["Train", journey.trainNumber?.trim()],
+    ["Date", journey.journeyDate?.trim().slice(0, 10)],
+    ["Boarding", journey.fromCode?.trim().toUpperCase()],
+    ["Destination", journey.toCode?.trim().toUpperCase()],
+    ["Class", cls],
+    ["Quota", quota],
+  ] as const;
+  const missing = fields.filter(([, value]) => !value || value === "?").map(([label]) => label);
   return (
     <details className={cn("w-full min-w-0 text-sm", compact && "text-xs", className)}>
       <summary className="cursor-pointer py-3 font-semibold underline">Seat check · Indian Railways</summary>
@@ -94,9 +103,27 @@ export function CheckLiveAvailabilityButton({ journey, className, compact = fals
           <option value="LD">Ladies</option><option value="SS">Lower berth</option>
         </select></label>
       </div>
-      <p className="select-text break-words rounded-lg bg-muted p-2">{text}</p>
+      <p className="mb-1 text-xs">Ek detail copy karne ke liye us par tap karein.</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {fields.map(([label, value]) => (
+          <button key={label} type="button" disabled={!value || value === "?"}
+            aria-label={label + " copy karein " + (value || "")}
+            className="min-h-12 min-w-0 rounded-lg border p-2 text-left disabled:opacity-60"
+            onClick={async () => {
+              if (value && await copyText(value)) toast.success(label + " copy ho gaya");
+              else toast.message("Neeche ka text select karke copy karein.");
+            }}>
+            <span className="block text-xs text-muted-foreground">{label}</span>
+            <span className="block break-words font-semibold">{value && value !== "?" ? value : "—"}</span>
+          </button>
+        ))}
+      </div>
+      {missing.length > 0 && <p role="status" className="my-2 text-sm">
+        {missing.join(", ")} ki detail missing hai. Enquiry se pehle verify karein.
+      </p>}
+      <p className="mt-2 select-text break-words rounded-lg bg-muted p-2">{text}</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button type="button" variant="outline" className="min-h-11" disabled={!cls}
+        <Button type="button" variant="outline" className="min-h-11" disabled={missing.length > 0}
           onClick={async () => {
             if (await copyText(text)) toast.success("Journey details copy ho gayi");
             else toast.message("Upar ka text select karke copy karein.");

@@ -5,18 +5,26 @@ import { lookupHistoricalStations, lookupHistoricalTrains } from "./timetable.fu
 
 export const API_BASE = FASTAPI_URL || "https://smart-ticket-genius.onrender.com";
 
-let unavailableUntil = 0;
+// Station autocomplete can time out while the timetable service is starting.
+// Keep recovery shared for route searches and Mission AI, independent of other calls.
+const retryAt = new Map<string, number>();
 async function fetchRailway(path: string, init?: RequestInit): Promise<Response> {
-  if (Date.now() < unavailableUntil) throw new Error("Train service temporarily unavailable");
+  const endpoint = path.split("?")[0];
+  const timetable = ["/smart-search", "/route-search", "/chat"].includes(endpoint);
+  const group = timetable ? "timetable" : endpoint;
+  if (Date.now() < (retryAt.get(group) ?? 0)) {
+    throw new Error("Train service temporarily unavailable");
+  }
   try {
-    const response = await fetch(`${API_BASE}${path}`, { ...init, signal: AbortSignal.timeout(12000) });
-    if (response.status >= 500) {
-      unavailableUntil = Date.now() + 60000;
-      throw new Error("Train service temporarily unavailable");
-    }
+    const response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: AbortSignal.timeout(timetable ? 35_000 : 12_000),
+    });
+    if (response.status >= 500) throw new Error("Train service temporarily unavailable");
+    retryAt.delete(group);
     return response;
   } catch (error) {
-    unavailableUntil = Date.now() + 60000;
+    retryAt.set(group, Date.now() + 15_000);
     throw error;
   }
 }

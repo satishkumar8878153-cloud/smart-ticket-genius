@@ -9,6 +9,18 @@ const stops = [
   ["BXR", "Buxar", 118],
 ] as const;
 
+// Boarding choices only. These groups do not imply proximity or train service.
+const cities = [
+  ["Bengaluru", { SBC: "Bengaluru City", BNC: "Bengaluru Cantt", YPR: "Yesvantpur" }],
+  ["Chennai", { MAS: "Chennai Central", MS: "Chennai Egmore" }],
+  ["Delhi", { NDLS: "New Delhi", DLI: "Delhi Junction", NZM: "Hazrat Nizamuddin", ANVT: "Anand Vihar Terminal" }],
+  ["Hyderabad", { HYB: "Hyderabad Deccan", SC: "Secunderabad Junction", KCG: "Kacheguda" }],
+  ["Kolkata", { HWH: "Howrah Junction", SDAH: "Sealdah", KOAA: "Kolkata", SHM: "Shalimar" }],
+  ["Lucknow", { LKO: "Lucknow", LJN: "Lucknow Junction" }],
+  ["Mumbai", { CSMT: "Mumbai CSMT", LTT: "Lokmanya Tilak Terminus", BDTS: "Bandra Terminus", MMCT: "Mumbai Central" }],
+] as const;
+const cityNames = new Map<string, string>(cities.flatMap(([, stations]) => Object.entries(stations)));
+
 function code(input: string) {
   const name = input.trim().toUpperCase().replace(/\s+(JN\.?|JUNCTION)$/, "");
   return stops.find(([id, label]) => id === name || label.toUpperCase() === name)?.[0]
@@ -34,8 +46,17 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
   const [manual, setManual] = useState("");
   const ids = [...new Set(manual.toUpperCase().split(/[,\s]+/).filter(Boolean))];
   const invalid = ids.length > 6 || ids.some(id => !/^[A-Z]{1,5}$/.test(id));
-  const options = ids.length ? ids.filter(id => id !== code(to)).slice(0, 6)
-    .map(id => ({ id, distance: 0, name: id })) : candidates(from, to, limit);
+  const destinationCode = code(to) === "NEW DELHI" ? "NDLS" : code(to);
+  function updateCodes(value: string) {
+    setManual(value);
+    setRows([]);
+    setMessage("");
+  }
+  const presets = cities.map(([city, stations]) => ({
+    city, codes: Object.keys(stations).filter(id => id !== destinationCode),
+  }));
+  const options = ids.length ? ids.filter(id => id !== destinationCode).slice(0, 6)
+    .map(id => ({ id, distance: 0, name: cityNames.get(id) ?? id })) : candidates(from, to, limit);
   const supported = stops.some(([id]) => id === code(from));
   const [message, setMessage] = useState("");
   async function search() {
@@ -68,7 +89,7 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
         const saved = previous.current.get(key);
         if (saved) return saved;
         try {
-          if (ids.length && !stops.some(([key]) => key === id)) {
+          if (ids.length && !cityNames.has(id) && !stops.some(([key]) => key === id)) {
             const matches = await resolveStations(id);
             if (!matches.some(m => m.code === id)) return { id, trains: null };
           }
@@ -104,10 +125,22 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
     <details open className="mt-4 rounded-xl border border-indigo-400/50 p-3">
       <summary className="cursor-pointer font-semibold">Nearby Station Search</summary>
       <p className="my-2 text-sm">Patna–Buxar route ke 7 stations • Rail ki lagbhag doori. Road se doori alag ho sakti hai.</p>
+      <label className="mb-2 block text-sm font-semibold">Boarding city se codes bharein
+        <select disabled={busy} value={!manual || presets.some(p => p.codes.join(", ") === manual) ? manual : "custom"}
+          className="mt-1 block min-h-12 w-full rounded-lg border bg-background px-3 text-base"
+          onChange={e => updateCodes(e.target.value)}>
+          <option value="">City chunein / codes hataayein</option>
+          {presets.map(({ city, codes }) => {
+            return <option key={city} value={codes.join(", ")}>{city} ({codes.length})</option>;
+          })}
+          {manual && <option hidden disabled value="custom">Apne codes</option>}
+        </select>
+      </label>
+      <p className="mb-2 text-sm">City chunne se neeche ke codes badlenge. Search sirf inhi boarding stations se hogi. List edit kar sakte hain.</p>
       <label className="block text-sm font-semibold">Apne boarding station codes se compare karein
         <input value={manual} disabled={busy} maxLength={48} placeholder="Jaise PNBE, DNR, ARA"
           className="my-2 block w-full rounded-lg border bg-background p-3 uppercase"
-          onChange={e => { setManual(e.target.value); setRows([]); setMessage(""); }} />
+          onChange={e => updateCodes(e.target.value)} />
       </label>
       <p className="text-sm">Kisi bhi route ke 1–6 codes daalein. Sirf wahi stations chunein jahan aap pahunch sakte hain. In par distance filter nahi lagta.</p>
       <a className="my-2 block rounded-xl border p-3 text-center font-semibold underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">Live seats IRCTC par check karein ↗</a>
@@ -134,7 +167,7 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
             {options.map(s => {
               const row = rows.find(r => r.id === s.id);
               return <section key={s.id} className="rounded-lg border p-2">
-                <strong>{s.distance ? s.name + " (" + s.id + ") · " + s.distance + " km" : s.id}</strong>
+                <strong>{s.distance ? s.name + " (" + s.id + ") · " + s.distance + " km" : cityNames.has(s.id) ? s.name + " (" + s.id + ")" : s.id}</strong>
                 {row && (!row.trains ? <p>Station code ya timetable verify nahi hua. Thodi der baad dobara try karein.</p> :
                   !row.trains.length ? <p>Schedule mein matching train nahi mili.</p> :
                   row.trains.map((t, i) => <div key={[t.train_number,s.id,t.alight.code,i].join("-")} className="mt-1 border-t pt-1">

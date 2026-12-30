@@ -46,7 +46,9 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
   const [manual, setManual] = useState("");
   const ids = [...new Set(manual.toUpperCase().split(/[,\s]+/).filter(Boolean))];
   const invalid = ids.length > 6 || ids.some(id => !/^[A-Z]{1,5}$/.test(id));
-  const destinationCode = code(to) === "NEW DELHI" ? "NDLS" : code(to);
+  const namedCityStation = [...cityNames].find(([, label]) =>
+    label.toUpperCase() === to.trim().toUpperCase());
+  const destinationCode = namedCityStation?.[0] ?? code(to);
   function updateCodes(value: string) {
     setManual(value);
     setRows([]);
@@ -68,9 +70,9 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
     setRows([]);
     setMessage("");
     try {
-      const query = code(to);
-      let target = query === "NEW DELHI" ? "NDLS" : query;
-      if (!stops.some(([id]) => id === target) && target !== "NDLS") {
+      const query = destinationCode;
+      let target = query;
+      if (!stops.some(([id]) => id === target) && !cityNames.has(target)) {
         const matches = await resolveStations(to.trim());
         const exact = matches.find(s => s.code === query);
         const named = matches.filter(s => s.name?.trim().toUpperCase() === to.trim().toUpperCase());
@@ -80,8 +82,13 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
         setMessage("To mein list se exact station chunein, jaise New Delhi (NDLS).");
         return;
       }
+      const origins = options.filter(s => s.id !== target);
       if (ids.includes(target)) {
-        setMessage("Destination ko boarding list se hatayein.");
+        setMessage(target + " destination hai. Isko boarding list se hata diya hai.");
+        if (origins.length) setManual(ids.filter(id => id !== target).join(", "));
+      }
+      if (!origins.length) {
+        setMessage("Boarding aur destination alag chunein.");
         return;
       }
       const lookup = async ({ id }: { id: string }) => {
@@ -110,8 +117,8 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
         }
       };
       const found: Row[] = [];
-      for (let offset = 0; offset < options.length; offset += 2) {
-        found.push(...await Promise.all(options.slice(offset, offset + 2).map(lookup)));
+      for (let offset = 0; offset < origins.length; offset += 2) {
+        found.push(...await Promise.all(origins.slice(offset, offset + 2).map(lookup)));
         setRows([...found]);
       }
     } catch {

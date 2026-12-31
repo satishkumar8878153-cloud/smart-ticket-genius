@@ -1,3 +1,4 @@
+import { validJourneyDate } from "./journey-date";
 import { CheckLiveAvailabilityButton } from "./CheckLiveAvailabilityButton";
 import { useRef, useState } from "react";
 import { resolveStations, smartSearch, type RouteTrain } from "@/lib/api";
@@ -62,7 +63,7 @@ export function NearbyBoarding({ from, to, date, cls }: Props) {
   const supported = stops.some(([id]) => id === code(from));
   const [message, setMessage] = useState("");
   async function search() {
-    if (invalid || !date || date < new Date(Date.now() + 19800000).toISOString().slice(0, 10)) {
+    if (invalid || !validJourneyDate(date)) {
       setMessage(invalid ? "1 se 6 station codes daalein." : "Aaj ya aage ki date chunein.");
       return;
     }

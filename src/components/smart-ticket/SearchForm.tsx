@@ -1,3 +1,4 @@
+import { indiaDate, validJourneyDate } from "./journey-date";
 import { NearbyBoarding } from "./NearbyBoarding";
 import { ArrowRightLeft, CalendarDays, Clock, Loader2, MapPin, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -201,7 +202,7 @@ export function SearchForm({
   const [source, setSource] = useState(initialQuery?.source ?? "New Delhi");
   const [destination, setDestination] = useState(initialQuery?.destination ?? "Patna");
   const [date, setDate] = useState(
-    () => initialQuery?.date ?? new Date(Date.now() + 19800000).toISOString().slice(0, 10),
+    () => initialQuery?.date ?? indiaDate(),
   );
   const [travelClass, setTravelClass] = useState<string>(initialQuery?.travelClass ?? "SL");
   const formKey = JSON.stringify([source.trim(), destination.trim(), date, travelClass]);
@@ -252,7 +253,7 @@ export function SearchForm({
       const id = ++requestId.current;
       setSubmittedKey(JSON.stringify([src, dst, d, cls]));
       setRouteData(null);
-      if (!d || d < new Date(Date.now() + 19800000).toISOString().slice(0, 10)) {
+      if (!validJourneyDate(d)) {
         setRouteLoading(false);
         setRouteError("Aaj ya aage ki journey date chunein.");
         return;
@@ -373,6 +374,13 @@ export function SearchForm({
               </>
             )}
           </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">Journey date (IST)</span>
+          {["Aaj", "Kal", "Parson"].map((label, days) => (
+            <button key={label} type="button" className="min-h-11 rounded-xl border px-3 text-sm hover:bg-muted"
+              onClick={() => setDate(indiaDate(days))}>{label}</button>
+          ))}
         </div>
       </form>
       <NearbyBoarding key={JSON.stringify([source, destination, date, travelClass])}
